@@ -42,6 +42,7 @@ pub struct WindowUi {
     // The ribbon tab shown and whether the ribbon is hidden: each window has its own.
     tab: String,
     ribbon_collapsed: bool,
+    bar_panes: [Option<crate::bar_pane::BarPane>; 2],
 }
 
 impl Default for WindowUi {
@@ -76,6 +77,7 @@ impl Default for WindowUi {
             reuse_target: None,
             tab: "Home".into(),
             ribbon_collapsed: false,
+            bar_panes: [None, None],
         }
     }
 }
@@ -114,6 +116,7 @@ impl WindowUi {
             reuse_target,
             tab,
             ribbon_collapsed,
+            bar_panes,
         } = self;
         swap(dialog, &mut app.dialog);
         swap(backstage, &mut app.backstage);
@@ -143,6 +146,7 @@ impl WindowUi {
         swap(reuse_target, &mut app.reuse_target);
         swap(tab, &mut app.ui.tab);
         swap(ribbon_collapsed, &mut app.ui.ribbon_collapsed);
+        swap(bar_panes, &mut app.bar_panes);
     }
 }
 

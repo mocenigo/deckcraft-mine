@@ -162,6 +162,11 @@ fn save_sheet(app: &mut SlideApp, d: &mut Dialog) -> bool {
 /// Preferences in an OS window of its own: a normal title bar, movable, and modeless. The
 /// close button and Esc are Cancel, as they were for the in-window dialog.
 pub fn show_preferences(app: &mut SlideApp, ctx: &egui::Context, dialog_open: bool) {
+    // One window for the app, shown from the main window's pass: one per presentation window would each take the
+    // slider's value, so one applied it while the other held it and the interface size went back and forth.
+    if ctx.viewport_id() != egui::ViewportId::ROOT {
+        return;
+    }
     let Some(mut d) = app.prefs.take() else { return };
     let mut close = false;
     let mut cancel = false;
@@ -181,7 +186,7 @@ pub fn show_preferences(app: &mut SlideApp, ctx: &egui::Context, dialog_open: bo
     } else {
         let focus = d.fields.remove("focus").is_some();
         ctx.show_viewport_immediate(
-            egui::ViewportId::from_hash_of(("deckcraft_preferences", ctx.viewport_id())),
+            egui::ViewportId::from_hash_of("deckcraft_preferences"),
             crate::os_window::builder().with_title(title(&d.id)).with_inner_size([440.0, 330.0]).with_resizable(false),
             |ui, _| {
                 if focus {

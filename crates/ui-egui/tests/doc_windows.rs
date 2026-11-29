@@ -400,3 +400,28 @@ fn the_front_hook_runs_once_in_the_window_in_front() {
     let sent = SENT.with(|s| s.borrow().clone());
     assert!(sent_to(&sent, vp, &ViewportCommand::RequestCopy), "{sent:?}");
 }
+
+#[test]
+fn preferences_has_one_window_however_many_presentations_are_open() {
+    // A Preferences window per presentation window would each apply the Interface size slider while the other holds it.
+    let mut desk = Desk::new(2);
+    desk.app.run("app.preferences", json!({})).unwrap();
+    desk.frames(2);
+    BUILDERS.with(|b| b.borrow_mut().clear());
+    desk.frames(1);
+    let prefs = BUILDERS.with(|b| b.borrow().values().filter(|v| v.title.as_deref() == Some("Preferences")).count());
+    assert_eq!(prefs, 1, "one Preferences window");
+}
+
+#[test]
+fn every_window_draws_its_bars_in_panes_of_its_own() {
+    // macOS: each presentation window's title bar and status bar keep the platform's size, not only the main window's.
+    let mut desk = Desk::new(2);
+    desk.app.integrated_titlebar = true;
+    desk.frames(3);
+    for doc in 0..2 {
+        let uid = desk.uid(doc);
+        desk.app.enter_deck(uid);
+        assert!(desk.app.bar_panes.iter().all(Option::is_some), "presentation {doc}'s window has both bar panes");
+    }
+}
