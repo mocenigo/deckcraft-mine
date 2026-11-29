@@ -16,6 +16,7 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
 };
 
 pub mod backstage;
+pub mod bar_pane;
 pub mod canvas;
 pub mod capture;
 pub mod control;
@@ -331,6 +332,8 @@ pub struct SlideApp {
     pub palette: Option<(String, usize)>,
     /// Integrated title bar (macOS traffic lights over our chrome).
     pub integrated_titlebar: bool,
+    /// macOS: the title bar's and the status bar's panes ([`bar_pane::Bar`] order).
+    pub bar_panes: [Option<bar_pane::BarPane>; 2],
     /// The File tab's full-window view (Backstage). Over a presentation it replaces the ribbon,
     /// slides and status bar until Esc or Back; with nothing open it is the start screen. Opening,
     /// creating or closing a presentation leaves it.

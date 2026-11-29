@@ -50,6 +50,7 @@ impl SlideApp {
     /// pass after layout; the outer [`Self::ui`] wrapper observes IME output after this returns.
     pub(super) fn ui_end(&mut self, ctx: &egui::Context) {
         self.ime_frame_viewport = None;
+        crate::bar_pane::hide_unshown(self, ctx);
         let doc = self.session.active().map(|d| d.uid);
         if self.window_viewport.is_some() && self.capture.is_for(doc) && self.capture.pending() > 0 {
             // eframe 0.37 takes screenshots of the root window only (its immediate viewports are

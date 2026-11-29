@@ -86,6 +86,7 @@ impl SlideApp {
             canvas_region: None,
             palette: None,
             integrated_titlebar: false,
+            bar_panes: [None, None],
             backstage: None,
             pending_urls: vec![],
             print_previews: files::PrintPreviews::default(),
