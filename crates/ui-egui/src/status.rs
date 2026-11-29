@@ -11,8 +11,8 @@ use crate::{SlideApp, ViewMode};
 /// The status bar: slide counter, proofing language and status message on the left; notes,
 /// comments, views and zoom on the right.
 pub fn status_bar(app: &mut SlideApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    egui::Panel::bottom("status").exact_size(28.0).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
+    crate::bar_pane::show(app, ui, egui::Panel::bottom("status"), 28.0, crate::bar_pane::Bar::Status, |app, ui| {
+        let t = Tokens::get(ui.ctx());
         let rect = ui.max_rect();
         let Some(st) = app.session.active() else { return };
         let n = st.doc.slides.len();

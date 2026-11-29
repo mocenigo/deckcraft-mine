@@ -24,7 +24,7 @@ craft-ui = { workspace = true }
 craft-host = { workspace = true }
 craft-keymap = { workspace = true }
 craft-theme = { workspace = true }
-craft-window = { workspace = true }
+craft-window = { workspace = true, features = ["ui"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }

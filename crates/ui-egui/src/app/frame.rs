@@ -50,6 +50,7 @@ impl SlideApp {
     /// pass after layout; the outer [`Self::ui`] wrapper observes IME output after this returns.
     pub(super) fn ui_end(&mut self, ctx: &egui::Context) {
         self.ime_frame_viewport = None;
+        crate::bar_pane::hide_unshown(self, ctx);
         self.capture.observe_ui(ctx);
         if !ctx.will_discard() {
             let doc = self.session.active().map(|d| d.uid);
