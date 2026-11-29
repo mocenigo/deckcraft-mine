@@ -196,7 +196,7 @@ pub fn show_preferences(app: &mut SlideApp, ctx: &egui::Context) {
         restore_preferences(app, &d);
     } else if !close {
         app.prefs = Some(d);
-    
+    }
 }
 
 fn buttons(ui: &mut Ui, ok_label: &str) -> (bool, bool) {
