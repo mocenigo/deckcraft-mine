@@ -14,6 +14,8 @@ pub fn status_bar(app: &mut SlideApp, ui: &mut Ui) {
     crate::bar_pane::show(app, ui, egui::Panel::bottom("status"), 28.0, crate::bar_pane::Bar::Status, |app, ui| {
         let t = Tokens::get(ui.ctx());
         let rect = ui.max_rect();
+        // The line that sets the bar apart from the slide or notes above it.
+        ui.painter().hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, t.separator));
         // On macOS the empty status bar moves the window, as the title bar does. Drag only: it
         // takes no clicks or keyboard focus.
         if app.integrated_titlebar {
