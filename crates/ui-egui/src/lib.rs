@@ -21,6 +21,7 @@ pub mod eyedropper;
 pub mod flavor;
 pub mod icons;
 pub mod media;
+pub mod menu_bar;
 pub mod menus;
 pub mod opening;
 pub mod os_window;
@@ -133,6 +134,8 @@ pub struct SlideApp {
     autosave: Option<craft::platform::autosave::Autosave>,
     notices: craft::ui::notices::NoticeCenter,
     palette_open: bool,
+    /// The macOS menu bar, once installed (`menu_bar`).
+    native_menu: Option<craft::menu::NativeMenu>,
     palette_recents: Vec<craft::ui::runtime::commands::CommandRef>,
     palette_state: craft::ui::patterns::panels::PaletteState,
     /// Guide selection scoped to the active document and its guide list.

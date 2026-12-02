@@ -143,6 +143,7 @@ impl SlideApp {
             autosave: None,
             notices,
             palette_open: false,
+            native_menu: None,
             palette_recents: Vec::new(),
             palette_state: Default::default(),
             guide_selection: Default::default(),
@@ -449,6 +450,8 @@ impl SlideApp {
                 app.shell_body_end(ui);
             })
             .show(ui, self);
+        // The native menu bar (macOS): its clicks fire as commands, and it takes this pass's states, last.
+        crate::menu_bar::frame(self, ui.ctx());
         self.perf.frame_ms = craft::platform::clock::monotonic_ms() - started;
         self.issue_captures(ui);
     }

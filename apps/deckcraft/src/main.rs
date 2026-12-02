@@ -465,6 +465,11 @@ fn main() -> eframe::Result {
             if show {
                 app.start_show(0, false);
             }
+            // The native menu bar; its Quit (⌘Q) closes the window, so unsaved changes are asked about.
+            #[cfg(target_os = "macos")]
+            if !app.install_native_menu(&cc.egui_ctx) {
+                log::warn!("couldn't install the macOS menu bar");
+            }
             Ok(Box::new(App { app, panels, _control: listening }))
         }),
     );
