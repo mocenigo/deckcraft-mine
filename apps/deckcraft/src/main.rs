@@ -23,6 +23,8 @@ mod build_channel;
 mod build_flavor;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod display;
+#[cfg(target_os = "macos")]
+mod font_panel;
 mod launch_profile;
 mod nightly_session;
 mod process_identity;
@@ -58,10 +60,16 @@ struct App {
     app: SlideApp,
     panels: FilePanels,
     _control: Option<Listening>,
+    #[cfg(target_os = "macos")]
+    fonts: Option<std::rc::Rc<craft::appkit::font_panel::FontPanel>>,
 }
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(target_os = "macos")]
+        if let Some(fonts) = &self.fonts {
+            font_panel::pass(fonts, &mut self.app);
+        }
         self.app.logic(ctx);
     }
     /// Forward native raw input to the wrapped application once per frame, then hand the framework
@@ -465,7 +473,15 @@ fn main() -> eframe::Result {
             if show {
                 app.start_show(0, false);
             }
-            Ok(Box::new(App { app, panels, _control: listening }))
+            #[cfg(target_os = "macos")]
+            let fonts = font_panel::install(&mut app, ctx);
+            Ok(Box::new(App {
+                app,
+                panels,
+                _control: listening,
+                #[cfg(target_os = "macos")]
+                fonts,
+            }))
         }),
     );
     // The exit hook normally finished it already; this covers a start that never created a window.
@@ -512,7 +528,13 @@ mod tests {
         let counted = runs.clone();
         let install = InstallSpec::new(ShellInfo::default(), Arc::new(craft::window::system::SystemWindows));
         let (platform, panels) = desktop_platform(install, Location::Memory, Wake::none(), Some(Box::new(move || counted.set(counted.get() + 1))));
-        let mut app = App { app: SlideApp::new(&ctx, platform).unwrap(), panels, _control: None };
+        let mut app = App {
+            app: SlideApp::new(&ctx, platform).unwrap(),
+            panels,
+            _control: None,
+            #[cfg(target_os = "macos")]
+            fonts: None,
+        };
         assert_eq!(runs.get(), 0);
         app.app.leave();
         assert_eq!(runs.get(), 1);
