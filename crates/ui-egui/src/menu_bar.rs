@@ -337,7 +337,14 @@ pub fn menu_tree() -> Vec<(&'static str, Vec<Entry>)> {
                 it("Set Up Show…", r#"app.dialog {"id":"setupShow"}"#),
             ],
         ),
-        ("Window", vec![it("New Window", "view.newWindow"), key("Next Window", "window.next", "Cmd+`")]),
+        (
+            "Window",
+            vec![
+                it("New Window", "view.newWindow"),
+                key("Next Window", "window.next", "Cmd+`"),
+                key("Previous Window", "window.previous", "Cmd+Shift+`"),
+            ],
+        ),
         (
             "Help",
             vec![
