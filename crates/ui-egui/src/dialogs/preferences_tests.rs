@@ -109,7 +109,8 @@ fn options_cancel_puts_the_appearance_and_scale_back() {
         set(&mut h, "uiScale", json!(scale_edited));
         assert!((h.state().ui.ui_scale - scale_edited).abs() < f32::EPSILON, "scale applies with the dialog open");
         assert_ne!(h.state().ui.ui_scale, scale_before);
-        interface_size(&h).set_value_accesskit(f64::from(scale_committed));
+        // The slider shows percent.
+        interface_size(&h).set_value_accesskit(f64::from(scale_committed) * 100.0);
         h.run_steps(1);
         assert!((h.state().ui.ui_scale - scale_committed).abs() < f32::EPSILON, "the slider's Set commits across a second pass");
 
@@ -125,6 +126,18 @@ fn options_cancel_puts_the_appearance_and_scale_back() {
         assert!((h.state().ui.ui_scale - expected_scale).abs() < f32::EPSILON, "the closing path settles scale");
         assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the dialog closes");
     }
+}
+
+/// "Reset to 100%" next to Interface size goes back to 100% at once.
+#[test]
+fn interface_size_resets_to_100_percent() {
+    let mut h = harness(Session::with_new(), Services::default());
+    open_options(&mut h);
+    set(&mut h, "uiScale", json!(1.5));
+    assert!((h.state().ui.ui_scale - 1.5).abs() < f32::EPSILON);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Reset to 100%").click_accesskit();
+    h.run_steps(2);
+    assert!((h.state().ui.ui_scale - 1.0).abs() < f32::EPSILON, "Reset sets 100%");
 }
 
 /// Replacement-list edits apply independently of the nested flags and the parent's cancelled settings.
