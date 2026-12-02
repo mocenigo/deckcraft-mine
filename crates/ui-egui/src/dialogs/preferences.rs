@@ -211,7 +211,7 @@ impl PreferencesModel for PreferencesDialog {
     fn pages(&self) -> Vec<PageSpec<'_>> {
         let d = &self.draft;
         let general = GroupSpec::new(
-            Some("General"),
+            None,
             vec![
                 RowSpec::new("dark", "Dark appearance", RowKind::Bool(d.dark)),
                 RowSpec::new("uiScale", "Interface size", RowKind::Custom),
@@ -232,7 +232,7 @@ impl PreferencesModel for PreferencesDialog {
             ],
         );
         let editing = GroupSpec::new(
-            Some("Editing"),
+            None,
             vec![
                 RowSpec::new("smartGuides", "Show smart guides", RowKind::Bool(d.smart_guides)),
                 RowSpec::new("snapToGrid", "Snap objects to grid", RowKind::Bool(d.snap_to_grid)),
@@ -241,9 +241,13 @@ impl PreferencesModel for PreferencesDialog {
                 RowSpec::new("author", "Your name (comments)", RowKind::Text(&d.author)),
             ],
         );
-        let mut page = PageSpec::new("preferences", "Preferences", Vec::new()).resettable(false);
-        page.groups = vec![general, editing];
-        vec![page]
+        // One card per page, headed by its own title: no "Preferences" heading under the window's title.
+        let page = |id, title, group| {
+            let mut page = PageSpec::new(id, title, Vec::new()).resettable(false);
+            page.groups = vec![group];
+            page
+        };
+        vec![page("general", "General", general), page("editing", "Editing", editing)]
     }
 
     fn set(&mut self, key: &str, value: PrefValue) {
