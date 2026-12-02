@@ -593,4 +593,30 @@ mod tests {
         assert_eq!(snapshot(h.state()), before, "neither presentation changes order or gains an undo step");
         Ok(())
     }
+
+    /// One gesture, one view: a trackpad gesture over the slide list scrolls the list alone, so its sideways drift
+    /// never scrolls a ribbon row that overflows the window.
+    #[test]
+    fn a_trackpad_drift_over_the_slides_leaves_the_ribbon_still() -> Result<(), String> {
+        let mut h = editor(slides(30)?, 700.0);
+        h.set_size(vec2(640.0, 700.0));
+        h.run_steps(6);
+        assert!(h.query_by_label("Scroll ribbon right").is_some(), "the ribbon row overflows a 640 px window");
+        let paste = h.get_by_label("Paste").rect();
+        h.hover_at(view(&h).center());
+        for step in 0..6 {
+            h.event(Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: vec2(-30.0, -40.0),
+                modifiers: Modifiers::NONE,
+                phase: if step == 0 { egui::TouchPhase::Start } else { egui::TouchPhase::Move },
+                source: MouseWheelSource::Trackpad,
+            });
+            h.run_steps(2);
+        }
+        h.run_steps(12);
+        assert!(h.query_by_label("Scroll ribbon left").is_none(), "the ribbon row did not scroll");
+        assert_eq!(h.get_by_label("Paste").rect(), paste, "the ribbon's controls stay where they were");
+        Ok(())
+    }
 }
