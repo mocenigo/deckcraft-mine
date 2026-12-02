@@ -13,7 +13,7 @@ use craft::ui::patterns::preferences::{
     Closed, GroupSpec, PageSpec, PrefValue, PreferencesDraft, PreferencesLayout, PreferencesMode, PreferencesModel, PreferencesState,
     PreferencesWindow, RowKind, RowSpec,
 };
-use craft::ui::runtime::env::Word;
+use craft::ui::runtime::env::{UnitKind, Word};
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
 use deckcraft_geom::Unit;
@@ -254,25 +254,30 @@ impl PreferencesModel for PreferencesDialog {
             _ => return,
         };
         if set_serde_field(&mut self.draft, key, json).is_ok() && key == "uiScale" {
-            self.scale_shown = self.draft.ui_scale;
+            self.scale_shown = self.draft.ui_scale * 100.0;
         }
     }
 
     fn custom_row(&mut self, ui: &mut Ui, key: &str) -> bool {
         match key {
             "uiScale" => {
-                let response = SliderField::new(Word::plain("Interface size"), Bind::bound(&mut self.scale_shown), 0.75..=1.75)
-                    .layout(SliderFieldLayout::Inline)
-                    .field_decimals(FieldDecimals::Fixed(2))
-                    .show(ui);
+                // Shown and typed in percent, 75–175%; "Reset to 100%" goes back to 100% (the window has its own Reset).
+                let (mut committed, mut reset) = (None, false);
+                Row::new().show(ui, |ui, _| {
+                    let response = SliderField::new(Word::plain("Interface size"), Bind::bound(&mut self.scale_shown), 75.0..=175.0)
+                        .layout(SliderFieldLayout::Inline)
+                        .field_decimals(FieldDecimals::Fixed(0))
+                        .unit_kind(UnitKind::Percent)
+                        .show(ui);
+                    committed = response.events.committed().copied();
+                    reset = Button::new(Word::plain("Reset to 100%")).show(ui).clicks > 0;
+                });
                 // Applying Update would resize the track under the pointer.
-                if let Some(value) = response.events.committed() {
-                    let changed = self.draft.ui_scale != *value;
-                    self.draft.ui_scale = *value;
-                    changed
-                } else {
-                    false
-                }
+                let Some(percent) = (if reset { Some(100.0) } else { committed }) else { return false };
+                self.scale_shown = percent;
+                let changed = self.draft.ui_scale != percent / 100.0;
+                self.draft.ui_scale = percent / 100.0;
+                changed
             }
             "autocorrect" => {
                 let before = self.draft.autocorrect;
@@ -322,7 +327,7 @@ impl PreferencesDraft for PreferencesDialog {
 
     fn cancel(&mut self) {
         self.draft = self.saved.clone();
-        self.scale_shown = self.draft.ui_scale;
+        self.scale_shown = self.draft.ui_scale * 100.0;
     }
 }
 
@@ -339,11 +344,9 @@ impl StackDialog for PreferencesDialog {
 
     fn show(&mut self, ui: &mut Ui, _stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let mut state = std::mem::take(&mut self.state);
-        let output = PreferencesWindow::new(Bind::bound(&mut state))
-            .embedded()
-            .layout(PreferencesLayout::Cards)
-            .mode(PreferencesMode::LiveCancel)
-            .show(ui, self);
+        // Its own OS window where there are windows, as the system's settings are.
+        let output =
+            PreferencesWindow::new(Bind::bound(&mut state)).layout(PreferencesLayout::Cards).mode(PreferencesMode::LiveCancel).show(ui, self);
         self.state = state;
         match output.closed {
             Some(Closed::Ok) => Some(DialogResult::Ok(Some(self.draft.clone()))),
@@ -391,7 +394,7 @@ impl StackDialog for PreferencesDialog {
         }
         set_serde_field(&mut self.draft, field, value)?;
         if field == "uiScale" {
-            self.scale_shown = self.draft.ui_scale;
+            self.scale_shown = self.draft.ui_scale * 100.0;
         }
         // A setting set through automation applies live, as one changed in the window does.
         self.apply()
@@ -408,7 +411,7 @@ pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _pa
             state: PreferencesState::default(),
             saved: draft.clone(),
             applied: None,
-            scale_shown: draft.ui_scale,
+            scale_shown: draft.ui_scale * 100.0,
             draft,
             autocorrect: None,
             actions: Vec::new(),
