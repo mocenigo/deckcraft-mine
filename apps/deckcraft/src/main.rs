@@ -28,7 +28,7 @@ mod nightly_session;
 mod process_identity;
 mod profile_root;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use craft::automation::args::{ControlOptions, EnvNames, FlagNames, OptionsError, Source, USAGE_EXIT_CODE, control_port};
 use craft::automation::control::ControlChannel;
@@ -44,11 +44,19 @@ use craft::settings::Location;
 use craft::ui::runtime::InstallSpec;
 use craft::ui::runtime::env::SystemReader;
 use craft::ui::runtime::windows::WindowHost;
+use craft::ui::shell::WindowModel;
 use craft::ui::shell::app::{AppSpec, native_options};
 use craft::ui::shell::embed;
 use craft::window::Prefix;
 use craft::window::policy::{Frame, TitleBarPref, decide_for};
 use deckcraft_ui_egui::{Platform, SlideApp};
+
+/// The window placements, saved in `window.json` beside the app's other settings: a window opens where the last one
+/// was left, at its size.
+fn placements() -> craft::window::restore::Store {
+    use craft::window::restore::{FILE_NAME, Store};
+    app_dirs::config_dir().map_or_else(Store::in_memory, |dir| Store::at(&dir.join(FILE_NAME)))
+}
 
 const NAMES: LogNames = LogNames::new("deckcraft");
 const PREFIX: Prefix = Prefix::new("DECKCRAFT");
@@ -349,8 +357,11 @@ fn main() -> eframe::Result {
         Defaults::new([1440.0, 900.0], [900.0, 560.0]),
     )
     .shell_info(ShellInfo::default().backend(backend))
+    .placement(Arc::new(Mutex::new(placements())))
     .frame(decision.clone());
     let mut options = native_options(&spec);
+    // Desktop: a window per presentation, the root a hidden host (craft-libs#5013).
+    options.viewport = WindowModel::platform().root(options.viewport);
     options.viewport = options.viewport.with_drag_and_drop(true);
     if let Some(icon) = app_icon() {
         options.viewport = options.viewport.with_icon(icon);
@@ -433,6 +444,9 @@ fn main() -> eframe::Result {
                 }
             }
             let mut app = SlideApp::new(ctx, platform)?;
+            if WindowModel::platform() == WindowModel::Peers {
+                app.doc_windows = Some(Default::default());
+            }
             if !nightly {
                 // Nightly is managed by ArtCraft Launcher: no self-update prompt or stable feed.
                 app.enable_update_checks();
