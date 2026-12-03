@@ -13,7 +13,9 @@ use craft::ui::patterns::preferences::{
     Closed, GroupSpec, PageSpec, PrefValue, PreferencesDraft, PreferencesLayout, PreferencesMode, PreferencesModel, PreferencesState,
     PreferencesWindow, RowKind, RowSpec,
 };
-use craft::ui::runtime::env::{UnitKind, Word};
+use craft::ui::runtime::env::{UnitKind, WindowKey, Word};
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
+use craft::ui::shell::WindowDialogs;
 use craft::ui::table::Table;
 use craft::ui::text::TextField;
 use deckcraft_geom::Unit;
@@ -23,6 +25,23 @@ use serde_json::{Value, json};
 
 use crate::SlideApp;
 use crate::state::Brightness;
+
+/// Preferences' host: the app's own, not the drawn window's. It is run from the root's pass, so the window survives
+/// every presentation window closing, and ⌘, finds the one this app has instead of opening a second.
+pub(crate) fn host(ctx: &Context) -> WindowDialogs {
+    WindowDialogs::of(ctx, &WindowKey::new("deckcraft.preferences"))
+}
+
+/// Whether `id` opens in [`host`].
+pub(crate) fn owns(id: &str) -> bool {
+    matches!(id, "preferences" | "autocorrect")
+}
+
+/// Whether an automation request names Preferences or its AutoCorrect Options.
+pub(crate) fn named(method: &str, params: &Value) -> bool {
+    let field = if method == "ui.dialog.open" { "id" } else { "dialog" };
+    params.get(field).and_then(Value::as_str).is_some_and(owns)
+}
 
 /// The settings restored together when Preferences is cancelled.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -405,12 +424,16 @@ impl StackDialog for PreferencesDialog {
     }
 }
 
-/// Opens Preferences, retaining an already-open transaction.
-pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _params: &Value) -> Result<Option<DialogId>, String> {
+/// Opens Preferences, retaining an already-open transaction; a second request brings that window forward.
+pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, id: &str) -> Result<Option<DialogId>, String> {
     pump(app, ctx, host);
-    if host.get_mut::<PreferencesDialog>().is_none() {
+    if host.get_mut::<PreferencesDialog>().is_some() {
+        if let Some(viewport) = WindowHost::of(ctx).viewport_of(dialog_id("preferences")) {
+            WindowHost::of(ctx).act(viewport, WindowAction::Focus);
+        }
+    } else {
         let draft = of(app);
-        app.dialogs.preferences_opening = Some(draft.clone());
+        app.prefs_opening = Some(draft.clone());
         host.open(PreferencesDialog {
             state: PreferencesState::default(),
             saved: draft.clone(),
@@ -421,19 +444,15 @@ pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _pa
             actions: Vec::new(),
         });
     }
-    Ok(Some(dialog_id("preferences")))
-}
-
-/// Opens AutoCorrect over the current Preferences draft, creating its parent when needed.
-pub(crate) fn open_autocorrect(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, params: &Value) -> Result<Option<DialogId>, String> {
-    let id = open(app, ctx, host, params)?;
-    if let Some(dialog) = host.get_mut::<PreferencesDialog>()
+    // AutoCorrect Options opens beside the page it belongs to, in the same transaction.
+    if id == "autocorrect"
+        && let Some(dialog) = host.get_mut::<PreferencesDialog>()
         && dialog.autocorrect.is_none()
     {
         dialog.autocorrect = Some(AutoCorrectForm::new(&dialog.draft, &mut dialog.actions));
     }
     pump(app, ctx, host);
-    Ok(id)
+    Ok(Some(dialog_id("preferences")))
 }
 
 /// Applies live settings and restores opening values for every external or window Cancel path.
@@ -458,10 +477,10 @@ pub(crate) fn pump(app: &mut SlideApp, _ctx: &Context, host: &mut DialogHost) {
                 if let Some(draft) = draft {
                     write(app, &draft);
                 }
-                app.dialogs.preferences_opening = None;
+                app.prefs_opening = None;
             }
             DialogResult::Cancel => {
-                if let Some(opening) = app.dialogs.preferences_opening.take() {
+                if let Some(opening) = app.prefs_opening.take() {
                     write(app, &opening);
                 }
             }

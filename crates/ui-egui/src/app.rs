@@ -154,6 +154,7 @@ impl SlideApp {
             #[cfg(not(target_arch = "wasm32"))]
             opening_jobs,
             dialogs: Default::default(),
+            prefs_opening: None,
             format_pane: Default::default(),
             anim_pane: Default::default(),
             fill_editor: Default::default(),
@@ -427,6 +428,12 @@ impl SlideApp {
             }
             None => self.window_ui(ui),
         }
+        // Preferences is the app's window, not a drawn window's: run from the root's pass it stays with every
+        // presentation window closed.
+        dialogs::preferences::host(ui.ctx()).with(|host| {
+            dialogs::preferences::pump(self, ui.ctx(), host);
+            host.run(ui);
+        });
     }
 
     /// Lays out the window being drawn ([`Self::window_key`]) for the active presentation.
