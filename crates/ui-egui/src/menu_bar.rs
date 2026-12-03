@@ -460,6 +460,14 @@ impl SlideApp {
         let bar = layout(self, ctx).bar;
         // The Window menu lists the presentations itself, in the one window.
         self.native_menu = craft::menu::mac::install_with(ctx, &bar, craft::menu::mac::MacOptions::default().window_list(false));
+        if let Some(native) = self.native_menu.as_mut() {
+            // With every window closed the hidden root runs no UI pass, where the clicks are taken: a click wakes it.
+            let ctx = ctx.clone();
+            native.on_command(Box::new(move |_| {
+                craft::ui::shell::wake_root(&ctx);
+                false
+            }));
+        }
         self.native_menu.is_some()
     }
 }
@@ -473,7 +481,9 @@ pub(crate) fn frame(app: &mut SlideApp, ctx: &egui::Context) {
     native.set_gate(
         Gate::default()
             .modal(crate::dialogs::modal_open(ctx) || app.palette_open)
-            .text_editing(craft::ui::runtime::windows::WindowHost::of(ctx).typing()),
+            .text_editing(craft::ui::runtime::windows::WindowHost::of(ctx).typing())
+            // No window to take a key equivalent: it runs as a click.
+            .no_window(app.doc_windows.as_ref().is_some_and(|windows| windows.no_window())),
     );
     for command in native.take_clicks(ctx) {
         fire(ctx, command, FireSource::Menu);

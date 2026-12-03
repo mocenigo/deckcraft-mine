@@ -242,6 +242,11 @@ impl DocWindows {
         keys
     }
 
+    /// Whether no window is open: menu key equivalents then have no window to go to, so they run as clicks.
+    pub(crate) fn no_window(&self) -> bool {
+        self.windows.is_empty()
+    }
+
     /// Matches the windows to the open presentations: a closed one's window goes and no other presentation moves into
     /// it; a new one gets a window on Home that keeps the ribbon hidden when the window it came from hides it. With
     /// none open the File view has a window, until it is closed.

@@ -422,6 +422,9 @@ impl SlideApp {
             }
             None => self.window_ui(ui),
         }
+        // The native menu bar (macOS), once per root pass, also with every window closed: its clicks fire as
+        // commands, and it takes this pass's states, last.
+        crate::menu_bar::frame(self, ui.ctx());
     }
 
     /// Lays out the window being drawn ([`Self::window_key`]) for the active presentation.
@@ -476,8 +479,6 @@ impl SlideApp {
                 app.shell_body_end(ui);
             })
             .show(ui, self);
-        // The native menu bar (macOS): its clicks fire as commands, and it takes this pass's states, last.
-        crate::menu_bar::frame(self, ui.ctx());
         self.perf.frame_ms = craft::platform::clock::monotonic_ms() - started;
         self.issue_captures(ui);
     }
