@@ -77,13 +77,26 @@ fn window(cc: &mut eframe::CreationContext<'_>, session: Session, services: Serv
             at_exit: None,
         };
         adjust(&mut platform);
-        let mut app = SlideApp::new(&cc.egui_ctx, platform).unwrap_or_else(|error| panic!("test window installation failed: {error}"));
+        let Platform { install, host, settings, intake, audio_out, control, frame, at_exit } = platform;
+        // The runner installs the frame the app decided; a trial that names one gets it installed too, so the runtime
+        // reports it as the app finds it on that platform.
+        let install = if frame == craft::window::policy::Frame::Native { install } else { install.frame(root_decision(frame.clone())) };
+        let mut app = SlideApp::new(&cc.egui_ctx, Platform { install, host, settings, intake, audio_out, control, frame, at_exit })
+            .unwrap_or_else(|error| panic!("test window installation failed: {error}"));
         app.session = session;
         app.services = services;
         let generation = app.catalog.generation().wrapping_add(1);
         app.catalog = super::app::catalog::build(&app.session, generation).unwrap_or_else(|error| panic!("test command catalogue failed: {error}"));
         app
     }
+}
+
+/// The decision that installs `frame` as the root window's frame.
+fn root_decision(frame: craft::window::policy::Frame) -> craft::window::policy::Decision {
+    use craft::window::policy::{Backend, Desktop, DesktopKind, Os, Runtime, TitleBarPref, WindowKind};
+    let desktop = Desktop { kind: DesktopKind::Other, ssd: None, gtk_theme: None, icon_theme: None };
+    let native = craft::window::policy::decide(Os::Linux, Runtime::Native, Backend::X11, &desktop, WindowKind::Document, TitleBarPref::System, None);
+    craft::window::policy::Decision { frame, ..native }
 }
 
 impl eframe::App for SlideApp {

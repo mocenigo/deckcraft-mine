@@ -167,3 +167,25 @@ fn autocorrect_list_edits_survive_nested_and_preferences_cancel() {
         assert_eq!(h.state().session.prefs.ac_entries.iter().any(|(key, _)| key == from), !remove, "neither Cancel undoes list edits");
     }
 }
+
+/// Preferences is the app's one window, not the drawn window's: ⌘, in a second presentation brings the same
+/// transaction forward, and Cancel in it undoes the edit made from the first.
+#[test]
+fn preferences_is_one_window_for_the_app() {
+    let mut h = harness(Session::with_new(), Services::default());
+    h.state_mut().doc_windows = Some(crate::doc_windows::DocWindows::default());
+    h.run();
+    let dark_before = dark(h.state());
+    open_options(&mut h);
+    set(&mut h, "dark", json!(!dark_before));
+    assert_ne!(dark(h.state()), dark_before, "the edit applies live");
+    h.state_mut().run("file.new", json!({})).expect("a second presentation");
+    h.run();
+    h.state_mut().run("app.preferences", json!({})).expect("Preferences again");
+    h.run_steps(2);
+    assert_eq!(super::open_keys(&h.ctx).iter().filter(|key| *key == "preferences").count(), 1, "one window for the app");
+    request(&mut h, "ui.dialog.cancel", json!({ "dialog": "top" }));
+    h.run_steps(1);
+    assert_eq!(dark(h.state()), dark_before, "Cancel undoes the edit made in the other window");
+    assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the one window closes");
+}

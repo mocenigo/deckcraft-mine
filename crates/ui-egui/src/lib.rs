@@ -155,6 +155,8 @@ pub struct SlideApp {
     opening_jobs: opening::OpeningJobs,
     /// Dialog requests and their active operations.
     pub(crate) dialogs: dialogs::DialogState,
+    /// Settings restored when Preferences, the app's own window, closes with Cancel.
+    pub(crate) prefs_opening: Option<dialogs::preferences::PrefDraft>,
     /// Format pane's transient expansion and focus state.
     pub format_pane: panels::format_shape::FormatPaneState,
     /// Animation pane's transient selection and focus state.
@@ -286,6 +288,8 @@ mod reuse_picker_tests;
 mod ribbon_names_tests;
 #[cfg(test)]
 mod slide_size_tests;
+#[cfg(test)]
+mod status_tests;
 #[cfg(test)]
 mod split_button_tests;
 #[cfg(test)]
