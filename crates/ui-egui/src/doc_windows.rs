@@ -6,9 +6,11 @@
 
 use crate::SlideApp;
 use crate::state::UiState;
-use craft::ui::contract::{Props as _, ShowContainer as _};
+use craft::ui::contract::{Props as _, SaveKey, ShowContainer as _};
 use craft::ui::runtime::env::WindowKey;
+use craft::ui::runtime::windows::WindowHost;
 use craft::ui::shell::{DocumentWindow, DocumentWindows, LastWindow};
+use egui::Rect;
 
 /// The interface state each window keeps for itself. The app's own fields hold the state of the window being drawn,
 /// and the main window's between passes; the other windows' state waits here.
@@ -113,6 +115,41 @@ impl Key {
             Key::Doc(uid) => WindowKey::new(format!("deckcraft.presentation.{uid}")),
         }
     }
+
+    /// The key the window's placement is saved under in `window.json`, so a window opens where it was left. A
+    /// document's key follows its file, so its position comes back after a relaunch too.
+    fn save_key(self, app: &SlideApp) -> SaveKey {
+        match self {
+            Key::Home => SaveKey::named("deckcraft.window.main"),
+            Key::Doc(uid) => {
+                let docs = app.session.documents();
+                let path = docs.iter().find(|doc| doc.uid == uid).and_then(|doc| doc.path.as_deref());
+                let nth = path.map_or(0, |path| {
+                    docs.iter().filter(|doc| doc.path.as_deref() == Some(path)).take_while(|doc| doc.uid != uid).count()
+                });
+                SaveKey::named(document_save_key(path, nth, uid))
+            }
+        }
+    }
+}
+
+/// The placement key of the document at `path`: the path's hash, so it outlives the session, and the occurrence when
+/// the same file is open more than once. A document that was never saved has no path to remember, so its key lasts
+/// only as long as the session.
+fn document_save_key(path: Option<&str>, nth: usize, uid: u64) -> String {
+    let Some(path) = path else {
+        return format!("deckcraft.window.untitled{uid}");
+    };
+    // FNV-1a: the same across builds, unlike `DefaultHasher`.
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in path.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    match nth {
+        0 => format!("deckcraft.window.file{hash:016x}"),
+        nth => format!("deckcraft.window.file{hash:016x}.{nth}"),
+    }
 }
 
 /// The presentations' windows.
@@ -131,6 +168,12 @@ pub struct DocWindows {
     home_closed: bool,
     /// A quit going through the presentations' windows.
     quit: Option<Quit>,
+    /// Where each window last was, as its outer rect in desktop points.
+    places: Vec<(Key, Rect)>,
+    /// The window the next one cascades from: the active one, or the last one closed.
+    last_place: Option<Rect>,
+    /// The step a shown window reports for the next one's cascade, from the theme.
+    cascade: f32,
 }
 
 /// ⌘Q: each unsaved presentation asks in its own window, brought to the front, one at a time. Cancel stops the quit;
@@ -162,6 +205,10 @@ impl DocWindows {
             self.make_live(app, key);
         }
         let mut made_active = None;
+        let step = if self.cascade > 0.0 { self.cascade } else { 32.0 };
+        // A window opening while another stays is added beside it and cascades; one alone replaces the window that
+        // just closed and takes its very place.
+        let windows_now = self.windows.keys().len();
         for key in self.windows.keys() {
             let Some(id) = self.windows.window_of(&key) else { continue };
             let parked = (self.live != Some(key)).then(|| self.parked.iter().position(|(k, _)| *k == key)).flatten();
@@ -177,13 +224,50 @@ impl DocWindows {
                 Key::Home => "DeckCraft".to_owned(),
             };
             let raise = self.windows.take_raise(id);
+            // A window opening over the one that just closed takes its place; a window opening beside another
+            // follows it a cascade step down and across, instead of the OS's fixed place for every new window.
+            let opening = self.place_of(key).is_none().then(|| {
+                self.last_place.map(|previous| {
+                    if windows_now > 1 {
+                        DocumentWindow::cascaded(ui, previous, previous.size(), step)
+                    } else {
+                        previous
+                    }
+                })
+            }).flatten();
+            if let Some(rect) = opening {
+                self.prefer_place(app, key, rect, ui);
+                self.set_place(key, rect);
+                self.last_place = Some(rect);
+            }
             let mut window = DocumentWindow::new(title)
                 .id_salt(("deckcraft.window", key))
-                .in_list(self.windows.list_mut(), id);
+                .in_list(self.windows.list_mut(), id)
+                .remember(key.save_key(app));
+            if let Some(rect) = opening {
+                window = window.first_placed(rect);
+            }
             if raise {
                 window = window.raise();
             }
-            let output = window.show(ui, |ui, _| app.window_ui(ui)).output;
+            let mut viewport = None;
+            let output = window
+                .show(ui, |ui, _| {
+                    viewport = Some(craft::ui::runtime::egui::pass::current_viewport(ui.ctx()));
+                    app.window_ui(ui);
+                })
+                .output;
+            if output.cascade > 0.0 {
+                self.cascade = output.cascade;
+            }
+            let shown_place = viewport
+                .and_then(|viewport| WindowHost::of(ui.ctx()).facts(viewport))
+                .and_then(|facts| facts.outer)
+                .or(output.placed);
+            if let Some(rect) = shown_place {
+                self.set_place(key, rect);
+                self.last_place = Some(rect);
+            }
             if output.close_requested.is_some() {
                 match key {
                     Key::Doc(_) => app.close_presentation(),
@@ -198,6 +282,9 @@ impl DocWindows {
             if let Some(i) = parked {
                 self.parked[i].1.swap(app);
             }
+        }
+        if let Some(rect) = self.windows.active().copied().and_then(|key| self.place_of(key)) {
+            self.last_place = Some(rect);
         }
         // A command in a window made another presentation active (Next Window, Open of an open file): its window comes
         // forward. A new presentation's window opens in the next pass.
@@ -259,10 +346,43 @@ impl DocWindows {
         }
         let keys = self.wanted(app);
         for gone in self.windows.sync(&keys) {
+            if let Some(rect) = self.place_of(gone) {
+                self.last_place = Some(rect);
+            }
+            self.places.retain(|(key, _)| *key != gone);
             self.parked.retain(|(key, _)| *key != gone);
             if self.live == Some(gone) {
                 self.live = None;
             }
+        }
+    }
+
+    /// Where window `key` was last shown, in desktop points.
+    fn place_of(&self, key: Key) -> Option<Rect> {
+        self.places.iter().find(|(k, _)| *k == key).map(|(_, rect)| *rect)
+    }
+
+    /// Writes a new window's place into the placement store before it opens: the runtime opens a window at its
+    /// saved placement first, so a window taking another's place, or cascading from it, must find that place saved
+    /// under its own key.
+    fn prefer_place(&self, app: &SlideApp, key: Key, rect: Rect, ui: &egui::Ui) {
+        let Some(store) = app.placement.as_ref() else { return };
+        let viewport = craft::ui::runtime::egui::pass::current_viewport(ui.ctx());
+        let scale = WindowHost::of(ui.ctx())
+            .facts(viewport)
+            .and_then(|facts| facts.scale)
+            .unwrap_or(1.0);
+        let mut placement = craft::behavior::placement::Placement::new([rect.width(), rect.height()], scale);
+        placement.normal.pos = [rect.min.x, rect.min.y];
+        placement.position_px = Some([(rect.min.x * scale).round() as i32, (rect.min.y * scale).round() as i32]);
+        store.lock().unwrap_or_else(std::sync::PoisonError::into_inner).set(key.save_key(app).as_str(), &placement);
+    }
+
+    /// Keeps where window `key` was shown, for the next window's cascade.
+    fn set_place(&mut self, key: Key, rect: Rect) {
+        match self.places.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, place)) => *place = rect,
+            None => self.places.push((key, rect)),
         }
     }
 
@@ -704,5 +824,15 @@ mod tests {
         let saved = UiState { tab: "Insert".into(), ribbon_collapsed: true, ..UiState::default() };
         let ui = relaunched(saved);
         assert_eq!((ui.tab.as_str(), ui.ribbon_collapsed), ("Home", true));
+    }
+
+    /// A saved presentation comes back to its own placement after a relaunch, when the session's ids are new; an
+    /// unsaved one has no file to remember and starts afresh.
+    #[test]
+    fn a_document_keeps_its_placement_key_across_launches() {
+        assert_eq!(document_save_key(Some("/decks/a.pptx"), 0, 1), document_save_key(Some("/decks/a.pptx"), 0, 2));
+        assert_ne!(document_save_key(Some("/decks/a.pptx"), 0, 1), document_save_key(Some("/decks/b.pptx"), 0, 1));
+        assert_ne!(document_save_key(Some("/decks/a.pptx"), 0, 1), document_save_key(Some("/decks/a.pptx"), 1, 2));
+        assert_ne!(document_save_key(None, 0, 1), document_save_key(None, 0, 2));
     }
 }

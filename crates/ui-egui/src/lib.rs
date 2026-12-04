@@ -256,6 +256,9 @@ pub struct SlideApp {
     pub(crate) window_key: craft::ui::runtime::env::WindowKey,
     /// One native window per presentation, where the platform has windows.
     pub doc_windows: Option<doc_windows::DocWindows>,
+    /// Where window placements are kept, the store the runtime saves them in: a window opening over another writes
+    /// its place before the window opens, so the new one takes the old one's place.
+    pub placement: Option<std::sync::Arc<std::sync::Mutex<craft::window::restore::Store>>>,
 }
 
 #[cfg(test)]

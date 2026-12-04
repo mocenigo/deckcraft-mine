@@ -30,7 +30,7 @@ mod nightly_session;
 mod process_identity;
 mod profile_root;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use craft::automation::args::{ControlOptions, EnvNames, FlagNames, OptionsError, Source, USAGE_EXIT_CODE, control_port};
 use craft::automation::control::ControlChannel;
@@ -353,11 +353,16 @@ fn main() -> eframe::Result {
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let backend = Backend::from_env();
     let decision = decide_for(PREFIX, backend, if cfg!(target_os = "macos") { TitleBarPref::Integrated } else { TitleBarPref::System });
+    let placement = Arc::new(Mutex::new(match app_dirs::config_dir() {
+        Some(dir) => craft::window::restore::Store::at(&dir.join(craft::window::restore::FILE_NAME)),
+        None => craft::window::restore::Store::in_memory(),
+    }));
     let spec = AppSpec::new(
         deckcraft_ui_egui::os_window::app_id(),
         deckcraft_ui_egui::os_window::name_for(deckcraft_ui_egui::os_window::identity()),
         Defaults::new([1440.0, 900.0], [900.0, 560.0]),
     )
+    .placement(placement)
     .shell_info(ShellInfo::default().backend(backend))
     .frame(decision.clone());
     let mut options = native_options(&spec);

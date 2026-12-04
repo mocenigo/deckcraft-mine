@@ -94,6 +94,7 @@ impl SlideApp {
         let Platform { mut install, host, settings: location, intake, audio_out, control, frame, at_exit } = platform;
         install.jobs = Some(host.jobs_shared().clone());
         let fonts = ui_fonts().ui_language(host.language_code());
+        let placement = install.placement.clone();
         embed::install(ctx, install, &fonts)?;
         host.clone().install(ctx);
 
@@ -181,6 +182,7 @@ impl SlideApp {
             ui: crate::doc_windows::relaunched(saved.ui),
             window_key: WindowKey::main(),
             doc_windows: None,
+            placement,
             squiggles,
             thesaurus_query: String::new(),
             show: None,
