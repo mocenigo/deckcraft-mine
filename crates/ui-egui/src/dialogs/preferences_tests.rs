@@ -189,3 +189,22 @@ fn preferences_is_one_window_for_the_app() {
     assert_eq!(dark(h.state()), dark_before, "Cancel undoes the edit made in the other window");
     assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the one window closes");
 }
+
+/// Cancel puts back a saved language this build doesn't offer (a code a build with more catalogs
+/// wrote, which `UiState::sanitized` keeps), rather than leaving the one picked in the dialog.
+#[test]
+fn options_cancel_keeps_a_saved_language_this_build_does_not_offer() {
+    crate::i18n::use_fixture("de", "@id\tlanguage.name\tDeutsch\n");
+    let mut h = harness(Session::with_new(), Services::default());
+    h.state_mut().ui.language = "fr".into();
+    open_options(&mut h);
+
+    h.state_mut().run("app.language", json!({"language": "de"})).expect("German is offered");
+    h.run_steps(2);
+    assert_eq!(h.state().ui.language, "de");
+
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().ui.language, "fr", "Esc restores the saved code");
+    assert!(!crate::dialogs::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "and the dialog closes");
+}
