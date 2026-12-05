@@ -475,12 +475,18 @@ impl SlideApp {
         };
         let page_scope = if show_page { show::SHOW_SCOPE } else { craft::menu::ribbon::BackstageCommands::SCOPE };
         let editor = !show_page && self.backstage.is_none() && self.session.active().is_some();
+        // The bars keep the platform's size when the interface size changes: an unzoomed slot, drawn by a pane on
+        // macOS (see `bar_pane`). Elsewhere the bars zoom with the interface, as the slot does.
+        let title_slot = Slot::new(craft::ui::shell::slots::TITLE).reveal();
+        #[cfg(target_os = "macos")]
+        let title_slot = title_slot.unzoomed();
+        let status_slot = Slot::new(craft::ui::shell::slots::STATUS);
+        #[cfg(target_os = "macos")]
+        let status_slot = status_slot.unzoomed();
         AppShell::new(self.window_key.clone())
-            // The bars keep the platform's size when the interface size changes: an unzoomed slot, drawn by a pane on
-            // macOS (see `bar_pane`).
-            .title(Slot::new(craft::ui::shell::slots::TITLE).reveal().unzoomed(), |_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
+            .title(title_slot, |_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
             .top(Slot::new("ribbon").label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
-            .status_with(Slot::new(craft::ui::shell::slots::STATUS).unzoomed(), editor, |_| None, |ui, _, app| status::status_bar(app, ui))
+            .status_with(status_slot, editor, |_| None, |ui, _, app| status::status_bar(app, ui))
             .page(
                 show_page || self.backstage.is_some(),
                 page_scope,
