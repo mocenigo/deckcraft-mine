@@ -286,9 +286,9 @@ mod ribbon_names_tests;
 #[cfg(test)]
 mod slide_size_tests;
 #[cfg(test)]
-mod status_tests;
-#[cfg(test)]
 mod split_button_tests;
+#[cfg(test)]
+mod status_tests;
 #[cfg(test)]
 pub(crate) mod test_harness;
 #[cfg(test)]

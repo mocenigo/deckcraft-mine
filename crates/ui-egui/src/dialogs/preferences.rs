@@ -226,6 +226,19 @@ struct PreferencesDialog {
     actions: Vec<Value>,
 }
 
+impl PreferencesDialog {
+    /// Closes the AutoCorrect form over the dialog, as `ui.dialog.close` on the current dialog does; `false` when
+    /// it is not open.
+    fn close_autocorrect(&mut self) -> bool {
+        self.autocorrect.take().is_some()
+    }
+}
+
+/// Closes AutoCorrect Options alone, leaving Preferences and its transaction open.
+pub(crate) fn close_autocorrect(host: &mut DialogHost) -> bool {
+    host.get_mut::<PreferencesDialog>().is_some_and(PreferencesDialog::close_autocorrect)
+}
+
 impl PreferencesModel for PreferencesDialog {
     fn pages(&self) -> Vec<PageSpec<'_>> {
         let d = &self.draft;

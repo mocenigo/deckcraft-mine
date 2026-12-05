@@ -85,6 +85,39 @@ fn options_cancel_undoes_every_editing_setting() {
     }
 }
 
+/// A setting confirmed elsewhere while the modeless window is open is not part of this window's transaction.
+#[test]
+fn a_grid_spacing_confirmed_elsewhere_survives_cancel() {
+    let mut h = harness(Session::with_new(), Services::default());
+    open_options(&mut h);
+    let guides = h.state().session.prefs.smart_guides;
+    set(&mut h, "smartGuides", json!(!guides));
+    let spacing = h.state().session.prefs.grid_spacing + 0.25;
+    h.state_mut().session.prefs.grid_spacing = spacing;
+    request(&mut h, "ui.dialog.cancel", json!({ "dialog": "top" }));
+    h.run_steps(1);
+    assert_eq!(h.state().session.prefs.smart_guides, guides, "Cancel undoes the window's own edit");
+    assert_eq!(h.state().session.prefs.grid_spacing, spacing, "Cancel leaves the separately confirmed spacing alone");
+}
+
+/// `ui.dialog.close` on the current AutoCorrect form closes it alone: Preferences, and its Cancel, stay.
+#[test]
+fn closing_the_current_autocorrect_leaves_preferences_open() {
+    let mut h = harness(Session::with_new(), Services::default());
+    let dark_before = dark(h.state());
+    open_options(&mut h);
+    set(&mut h, "dark", json!(!dark_before));
+    h.state_mut().open_dialog("autocorrect", json!({}));
+    h.run_steps(3);
+    request(&mut h, "ui.dialog.close", json!({ "dialog": "top" }));
+    h.run_steps(1);
+    assert!(super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "Preferences stays open with its transaction");
+    request(&mut h, "ui.dialog.cancel", json!({ "dialog": "top" }));
+    h.run_steps(1);
+    assert_eq!(dark(h.state()), dark_before, "Cancel still undoes the edit made before AutoCorrect opened");
+    assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the next close closes Preferences");
+}
+
 /// Appearance and scale belong to the same transaction even though they live outside engine preferences.
 #[test]
 fn options_cancel_puts_the_appearance_and_scale_back() {

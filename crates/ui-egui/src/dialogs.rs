@@ -337,6 +337,13 @@ pub(crate) fn control(app: &mut SlideApp, ctx: &Context, method: &str, params: &
     let prefs = preferences::named(method, params) || (top_request(method, params) && window.with(|host| host.stack().top().is_none()));
     if prefs {
         return preferences::host(ctx).with(|host| {
+            // AutoCorrect is the current dialog while it is open: close it alone, so Preferences keeps its
+            // transaction; an explicit `preferences` closes the window itself.
+            let closes_current = method == "ui.dialog.close"
+                && params.get("dialog").is_none_or(|dialog| matches!(dialog.as_str(), None | Some("top") | Some("autocorrect")));
+            if closes_current && preferences::close_autocorrect(host) {
+                return Some(Ok(Value::Null));
+            }
             let reply = control_on(app, ctx, method, params, host);
             preferences::pump(app, ctx, host);
             reply
@@ -452,9 +459,7 @@ pub(crate) fn modal_open(ctx: &Context) -> bool {
 
 /// Returns the window's top hosted dialog id, or Preferences' when the window has none.
 pub(crate) fn top_dialog(ctx: &Context) -> Option<DialogId> {
-    WindowDialogs::of(ctx, &window_key(ctx))
-        .with(|host| host.stack().top())
-        .or_else(|| preferences::host(ctx).with(|host| host.stack().top()))
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| host.stack().top()).or_else(|| preferences::host(ctx).with(|host| host.stack().top()))
 }
 
 /// Lists the keys exposed by the open dialogs, in stack order.
