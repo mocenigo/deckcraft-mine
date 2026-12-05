@@ -25,6 +25,7 @@ pub(crate) struct WindowUi {
     smartart_focus: Option<usize>,
     palette_open: bool,
     eyedropper: Option<crate::eyedropper::Armed>,
+    bar_panes: [Option<crate::bar_pane::BarPane>; 2],
     ui: WindowUiState,
 }
 
@@ -42,6 +43,7 @@ impl Default for WindowUi {
             smartart_focus: None,
             palette_open: false,
             eyedropper: None,
+            bar_panes: [None, None],
             ui: Default::default(),
         }
     }
@@ -79,7 +81,20 @@ impl WindowUi {
     fn swap(&mut self, app: &mut SlideApp) {
         use std::mem::swap;
         // Destructured in full so a new field can't be left out of the exchange.
-        let WindowUi { dialogs, backstage, canvas_view, picture, canvas_menu, sorter, selpane, smartart_focus, palette_open, eyedropper, ui } = self;
+        let WindowUi {
+            dialogs,
+            backstage,
+            canvas_view,
+            picture,
+            canvas_menu,
+            sorter,
+            selpane,
+            smartart_focus,
+            palette_open,
+            eyedropper,
+            bar_panes,
+            ui,
+        } = self;
         swap(dialogs, &mut app.dialogs);
         swap(backstage, &mut app.backstage);
         swap(canvas_view, &mut app.canvas_view);
@@ -90,6 +105,7 @@ impl WindowUi {
         swap(smartart_focus, &mut app.smartart_focus);
         swap(palette_open, &mut app.palette_open);
         swap(eyedropper, &mut app.eyedropper);
+        swap(bar_panes, &mut app.bar_panes);
         let WindowUiState { tab, ribbon_collapsed, view, zoom, pane, comment_focus, format_tab } = ui;
         swap(tab, &mut app.ui.tab);
         swap(ribbon_collapsed, &mut app.ui.ribbon_collapsed);
@@ -124,9 +140,7 @@ impl Key {
             Key::Doc(uid) => {
                 let docs = app.session.documents();
                 let path = docs.iter().find(|doc| doc.uid == uid).and_then(|doc| doc.path.as_deref());
-                let nth = path.map_or(0, |path| {
-                    docs.iter().filter(|doc| doc.path.as_deref() == Some(path)).take_while(|doc| doc.uid != uid).count()
-                });
+                let nth = path.map_or(0, |path| docs.iter().filter(|doc| doc.path.as_deref() == Some(path)).take_while(|doc| doc.uid != uid).count());
                 SaveKey::named(document_save_key(path, nth, uid))
             }
         }
@@ -226,24 +240,24 @@ impl DocWindows {
             let raise = self.windows.take_raise(id);
             // A window opening over the one that just closed takes its place; a window opening beside another
             // follows it a cascade step down and across, instead of the OS's fixed place for every new window.
-            let opening = self.place_of(key).is_none().then(|| {
-                self.last_place.map(|previous| {
-                    if windows_now > 1 {
-                        DocumentWindow::cascaded(ui, previous, previous.size(), step)
-                    } else {
-                        previous
-                    }
+            let opening = self
+                .place_of(key)
+                .is_none()
+                .then(|| {
+                    self.last_place.map(
+                        |previous| {
+                            if windows_now > 1 { DocumentWindow::cascaded(ui, previous, previous.size(), step) } else { previous }
+                        },
+                    )
                 })
-            }).flatten();
+                .flatten();
             if let Some(rect) = opening {
                 self.prefer_place(app, key, rect, ui);
                 self.set_place(key, rect);
                 self.last_place = Some(rect);
             }
-            let mut window = DocumentWindow::new(title)
-                .id_salt(("deckcraft.window", key))
-                .in_list(self.windows.list_mut(), id)
-                .remember(key.save_key(app));
+            let mut window =
+                DocumentWindow::new(title).id_salt(("deckcraft.window", key)).in_list(self.windows.list_mut(), id).remember(key.save_key(app));
             if let Some(rect) = opening {
                 window = window.first_placed(rect);
             }
@@ -260,10 +274,7 @@ impl DocWindows {
             if output.cascade > 0.0 {
                 self.cascade = output.cascade;
             }
-            let shown_place = viewport
-                .and_then(|viewport| WindowHost::of(ui.ctx()).facts(viewport))
-                .and_then(|facts| facts.outer)
-                .or(output.placed);
+            let shown_place = viewport.and_then(|viewport| WindowHost::of(ui.ctx()).facts(viewport)).and_then(|facts| facts.outer).or(output.placed);
             if let Some(rect) = shown_place {
                 self.set_place(key, rect);
                 self.last_place = Some(rect);
@@ -368,10 +379,7 @@ impl DocWindows {
     fn prefer_place(&self, app: &SlideApp, key: Key, rect: Rect, ui: &egui::Ui) {
         let Some(store) = app.placement.as_ref() else { return };
         let viewport = craft::ui::runtime::egui::pass::current_viewport(ui.ctx());
-        let scale = WindowHost::of(ui.ctx())
-            .facts(viewport)
-            .and_then(|facts| facts.scale)
-            .unwrap_or(1.0);
+        let scale = WindowHost::of(ui.ctx()).facts(viewport).and_then(|facts| facts.scale).unwrap_or(1.0);
         let mut placement = craft::behavior::placement::Placement::new([rect.width(), rect.height()], scale);
         placement.normal.pos = [rect.min.x, rect.min.y];
         placement.position_px = Some([(rect.min.x * scale).round() as i32, (rect.min.y * scale).round() as i32]);
