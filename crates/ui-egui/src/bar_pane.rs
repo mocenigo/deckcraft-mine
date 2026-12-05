@@ -2,7 +2,9 @@
 //! the platform's scale, so the interface size (the window's zoom) leaves them the size they are on screen, as the
 //! traffic lights are. The shell keeps the bar's room at that scale (`Slot::unzoomed`).
 
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::window::panes::{Pane, Place};
+use craft::window::policy::Frame;
 use egui::{Context, Pos2, Rect, Ui};
 
 use crate::SlideApp;
@@ -26,13 +28,14 @@ pub enum Bar {
 
 /// Draws `contents` as `bar` in the slot's room `ui` covers. On macOS a pane draws the bar at the platform's scale,
 /// in the room the slot keeps for it; elsewhere the bar is drawn in the slot itself and zooms with the interface.
-pub fn show(app: &mut SlideApp, ui: &mut Ui, bar: Bar, mut contents: impl FnMut(&mut SlideApp, &mut Ui)) {
+pub fn show(app: &mut SlideApp, ui: &mut Ui, bar: Bar, mut contents: impl FnMut(&mut SlideApp, &mut Ui, Option<Frame>)) {
     if !app.integrated_titlebar {
-        contents(app, ui);
+        contents(app, ui, None);
         return;
     }
     let chrome = Tokens::get(ui.ctx()).chrome;
     let window = ui.ctx().clone();
+    let frame = WindowHost::of(&window).frame();
     let zoom = window.zoom_factor();
     // The slot keeps the bar's room at the platform's scale: the pane draws in it one point to one point.
     let rect = ui.max_rect();
@@ -55,8 +58,20 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui, bar: Bar, mut contents: impl FnMut(
     // The pane's points to the window's: the interface size over the strip the slot keeps.
     let strip = Rect::from_min_size(Pos2::ZERO, rect.size() * zoom);
     pane.pane.show(&window, 1.0, rect.min, strip, |ui| {
+        // A pane's context has no window record, so the title bar's own move band stands for no OS window inside it.
+        // The bar registers one itself, under the buttons, and asks the window it belongs to to start the move on the
+        // press: the pane stops taking pointer events once the pointer leaves its strip, and a drag leaves it at once.
+        let band = matches!(bar, Bar::Title)
+            .then(|| ui.interact(strip, egui::Id::new(("deckcraft.title bar move band", ui.ctx().viewport_id())), egui::Sense::click_and_drag()));
         ui.painter().rect_filled(strip, 0.0, chrome);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(strip), |ui| contents(app, ui));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(strip), |ui| contents(app, ui, Some(frame.clone())));
+        if let Some(band) = band {
+            if band.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) {
+                WindowHost::of(&window).act(window.viewport_id(), WindowAction::StartMove);
+            } else if band.double_clicked() {
+                WindowHost::of(&window).act(window.viewport_id(), WindowAction::ToggleMaximize);
+            }
+        }
     });
     pane.shown = true;
     app.bar_panes[bar as usize] = Some(pane);

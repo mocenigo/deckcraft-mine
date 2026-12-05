@@ -1,7 +1,7 @@
 {
   "all": {
     "radius.surface": 8,
-    "size.bar.status": 28,
+    "size.bar.status": 30,
     "size.bar.title": 38,
     "size.icon.glyph_md": 16,
     "size.page.column": 1180,

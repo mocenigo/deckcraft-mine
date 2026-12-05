@@ -46,7 +46,7 @@ pub fn status_bar(app: &mut SlideApp, ui: &mut Ui) {
 }
 
 /// The status bar's contents, drawn in the room the bar's slot keeps.
-fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui) {
+fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, _frame: Option<craft::window::policy::Frame>) {
     let env = Env::of(ui);
     let words = env.words::<StatusWords>();
     let Some(st) = app.session.active() else { return };

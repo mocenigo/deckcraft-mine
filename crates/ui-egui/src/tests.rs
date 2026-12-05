@@ -1845,3 +1845,24 @@ fn the_macos_bars_keep_their_size_when_the_interface_size_changes() {
     let zoomed = on_screen(&h, "Insert");
     assert!(zoomed.y > tab.y * 1.3, "the ribbon zooms: {tab:?} -> {zoomed:?}");
 }
+
+/// macOS: the title bar is drawn by a pane of its own, so a press on its free band must still ask the window to
+/// move. The pane hands the command to the window it belongs to.
+#[test]
+fn a_press_on_the_macos_title_bar_starts_a_window_drag() {
+    let mut h = harness();
+    h.state_mut().integrated_titlebar = true;
+    h.run_steps(4);
+    // A free stretch of the title bar's move band, clear of the traffic lights and the Quick Access Toolbar.
+    let from = egui::pos2(450.0, 30.0);
+    let to = from + egui::vec2(80.0, 60.0);
+    let press = egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+    let mut started = false;
+    for event in [egui::Event::PointerMoved(from), press, egui::Event::PointerMoved(to)] {
+        h.event(event);
+        h.run_steps(1);
+        let commands = &h.output().viewport_output.get(&egui::ViewportId::ROOT).expect("the home window's output").commands;
+        started |= commands.iter().any(|command| matches!(command, egui::ViewportCommand::StartDrag));
+    }
+    assert!(started, "the title bar starts the window drag");
+}
