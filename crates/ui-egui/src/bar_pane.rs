@@ -61,16 +61,31 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui, bar: Bar, mut contents: impl FnMut(
         // A pane's context has no window record, so the title bar's own move band stands for no OS window inside it.
         // The bar registers one itself, under the buttons, and asks the window it belongs to to start the move on the
         // press: the pane stops taking pointer events once the pointer leaves its strip, and a drag leaves it at once.
-        let band = matches!(bar, Bar::Title)
-            .then(|| ui.interact(strip, egui::Id::new(("deckcraft.title bar move band", ui.ctx().viewport_id())), egui::Sense::click_and_drag()));
+        let id = egui::Id::new(("deckcraft.bar move band", bar as u8, ui.ctx().viewport_id()));
+        let title = matches!(bar, Bar::Title);
+        let band = title.then(|| ui.interact(strip, id, egui::Sense::click_and_drag()));
         ui.painter().rect_filled(strip, 0.0, chrome);
         ui.scope_builder(egui::UiBuilder::new().max_rect(strip), |ui| contents(app, ui, Some(frame.clone())));
-        if let Some(band) = band {
-            if band.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) {
-                WindowHost::of(&window).act(window.viewport_id(), WindowAction::StartMove);
-            } else if band.double_clicked() {
-                WindowHost::of(&window).act(window.viewport_id(), WindowAction::ToggleMaximize);
-            }
+        // The status bar's band lies over the bar, which senses its own background; it takes drags only, and a
+        // press egui gives a control (a button's click) stays with the control.
+        let band = band.unwrap_or_else(|| ui.interact(strip, id, egui::Sense::DRAG));
+        // A press on a control (a button, the zoom slider) stays with it: any widget under the pointer that senses
+        // clicks or drags, other than the band and the bar's own background, which spans the whole strip.
+        let on_control = || {
+            let Some(pos) = ui.input(|i| i.pointer.interact_pos()) else { return false };
+            ui.ctx().viewport(|v| {
+                v.prev_pass.widgets.get_layer(ui.layer_id()).any(|w| {
+                    w.id != band.id
+                        && (w.sense.senses_click() || w.sense.senses_drag())
+                        && w.interact_rect.width() < strip.width() * 0.9
+                        && w.interact_rect.contains(pos)
+                })
+            })
+        };
+        if band.is_pointer_button_down_on() && ui.input(|i| i.pointer.any_pressed()) && (title || !on_control()) {
+            WindowHost::of(&window).act(window.viewport_id(), WindowAction::StartMove);
+        } else if title && band.double_clicked() {
+            WindowHost::of(&window).act(window.viewport_id(), WindowAction::ToggleMaximize);
         }
     });
     pane.shown = true;
@@ -97,7 +112,12 @@ fn tokens(brightness: Brightness) -> Tokens {
 impl BarPane {
     fn new(app: &SlideApp, window: &Context, name: &str, place: Place) -> Self {
         let pane = Pane::new(window, name, place);
-        crate::app::ui_fonts().ui_language(app.host.language_code()).install(pane.context());
+        // The bar's controls are craft components: their clicks and drags need the runtime on the pane's context too.
+        let spec = craft::ui::runtime::InstallSpec::new(WindowHost::of(window).shell(), std::sync::Arc::new(craft::window::system::NoWindows));
+        let fonts = crate::app::ui_fonts().ui_language(app.host.language_code());
+        if craft::ui::shell::embed::install(pane.context(), spec, &fonts).is_err() {
+            fonts.install(pane.context());
+        }
         theme::apply(pane.context(), &tokens(app.ui.brightness));
         Self { pane, language: Some(app.host.language_code().to_owned()), brightness: Some(app.ui.brightness), shown: false }
     }

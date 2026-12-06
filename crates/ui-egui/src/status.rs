@@ -1,6 +1,6 @@
 //! Slide position, proofing language, view commands and zoom in the shared status bar.
 
-use craft::behavior::{ZoomScheme, kurbo::Size};
+use craft::behavior::{IconId, ZoomScheme, kurbo::Size};
 use craft::theme::variant::Tone;
 use craft::ui::bars::{Bar, BarKind, StatusMessage};
 use craft::ui::buttons::{IconButton, Link, LinkLook, ToggleButton};
@@ -46,7 +46,8 @@ pub fn status_bar(app: &mut SlideApp, ui: &mut Ui) {
 }
 
 /// The status bar's contents, drawn in the room the bar's slot keeps.
-fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, _frame: Option<craft::window::policy::Frame>) {
+fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, frame: Option<craft::window::policy::Frame>) {
+    let in_pane = frame.is_some();
     let env = Env::of(ui);
     let words = env.words::<StatusWords>();
     let Some(st) = app.session.active() else { return };
@@ -71,7 +72,7 @@ fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, _frame: Option<craft::wi
     Bar::new(words.status_bar.clone(), BarKind::Status)
         .trailing(|ui, _| {
             let env = Env::of(ui);
-            controls(app, ui, &env, &words, document);
+            controls(app, ui, &env, &words, document, in_pane);
         })
         .show(ui, |ui, _| {
             Text::new(counter.clone()).shade(Shade::Muted).show(ui);
@@ -93,13 +94,35 @@ fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, _frame: Option<craft::wi
     }
 }
 
-fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, document: Size) {
-    // PLAN: plan error: ribbon-w3 must publish checked view.notes and view.pane {pane: comments, toggle: true} states
-    ToggleButton::command("view.notes").label(words.notes.clone()).icon(Icon::NotesSmall.id()).show(ui);
-    ToggleButton::command(CommandRef::with_params("view.pane", json!({"pane": "comments", "toggle": true})))
-        .label(words.comments.clone())
-        .icon(Icon::CommentsSmall.id())
-        .show(ui);
+fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, document: Size, in_pane: bool) {
+    // A bar drawn in a pane (macOS) has a context of its own, with no command board: a command button there would
+    // fire into nothing, so its buttons run their commands on the app themselves.
+    let command = |app: &mut SlideApp, ui: &mut Ui, icon: IconId, id: &str, label: &craft::ui::runtime::env::Label| {
+        if in_pane {
+            let out = IconButton::new(icon).label(label.clone()).show(ui);
+            if out.clicks > 0 {
+                let _ = app.run(id, json!({}));
+            }
+        } else {
+            IconButton::command(icon, CommandRef::new(id)).label(label.clone()).show(ui);
+        }
+    };
+    if in_pane {
+        let comments = app.ui.pane.as_deref() == Some("comments");
+        if ToggleButton::new(words.notes.clone(), Bind::given(app.ui.notes)).icon(Icon::NotesSmall.id()).show(ui).clicks > 0 {
+            let _ = app.run("view.notes", json!({"on": !app.ui.notes}));
+        }
+        if ToggleButton::new(words.comments.clone(), Bind::given(comments)).icon(Icon::CommentsSmall.id()).show(ui).clicks > 0 {
+            let _ = app.run("view.pane", json!({"pane": "comments", "toggle": true}));
+        }
+    } else {
+        // PLAN: plan error: ribbon-w3 must publish checked view.notes and view.pane {pane: comments, toggle: true} states
+        ToggleButton::command("view.notes").label(words.notes.clone()).icon(Icon::NotesSmall.id()).show(ui);
+        ToggleButton::command(CommandRef::with_params("view.pane", json!({"pane": "comments", "toggle": true})))
+            .label(words.comments.clone())
+            .icon(Icon::CommentsSmall.id())
+            .show(ui);
+    }
     Divider::vertical().show(ui);
     let entries = [
         Entry::new(ViewMode::Normal, words.normal.clone()).icon(Icon::ViewNormalSmall.id()),
@@ -118,9 +141,9 @@ fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, doc
             let _ = app.run(command, json!({}));
         }
     }
-    IconButton::command(Icon::ViewShowSmall.id(), "show.fromCurrent").label(words.slide_show.clone()).show(ui);
+    command(app, ui, Icon::ViewShowSmall.id(), "show.fromCurrent", &words.slide_show);
     Divider::vertical().show(ui);
-    IconButton::command(Icon::ZoomOut.id(), "view.zoomOut").label(words.zoom_out.clone()).show(ui);
+    command(app, ui, Icon::ZoomOut.id(), "view.zoomOut", &words.zoom_out);
     let scheme = env.view().get::<ZoomScheme>();
     let pixels = f64::from(env.scale.0);
     // PLAN: assumed SlideApp::canvas_scale(&self) -> f32 (canvas-w6)
@@ -136,7 +159,7 @@ fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, doc
         let device = scheme.clamp(scheme.device(*percent), document);
         app.ui.zoom = Some((device / pixels) as f32);
     }
-    IconButton::command(Icon::ZoomIn.id(), "view.zoomIn").label(words.zoom_in.clone()).show(ui);
+    command(app, ui, Icon::ZoomIn.id(), "view.zoomIn", &words.zoom_in);
     let field = ZoomField::new(words.zoom_level.clone(), Some(app.canvas_view), document).show(ui);
     if let Some(view) = field.view.landed() {
         app.canvas_view = *view;
@@ -145,5 +168,5 @@ fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, doc
     if let Some(invalid) = field.invalid_zoom {
         app.set_status(invalid.message(env));
     }
-    IconButton::command(Icon::FitSmall.id(), "view.fit").label(words.fit.clone()).show(ui);
+    command(app, ui, Icon::FitSmall.id(), "view.fit", &words.fit);
 }

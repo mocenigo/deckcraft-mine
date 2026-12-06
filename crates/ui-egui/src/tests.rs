@@ -1866,3 +1866,42 @@ fn a_press_on_the_macos_title_bar_starts_a_window_drag() {
     }
     assert!(started, "the title bar starts the window drag");
 }
+
+/// On macOS a press on a free stretch of the status bar starts the window drag too.
+#[test]
+fn a_press_on_the_macos_status_bar_starts_a_window_drag() {
+    let mut h = crate::test_harness::harness(Session::with_new(), Services::default());
+    h.state_mut().integrated_titlebar = true;
+    h.run_steps(4);
+    let bottom = h.ctx.viewport_rect().bottom();
+    // Left of the centre, past the slide counter and the language link, clear of the controls at the end.
+    let from = egui::pos2(450.0, bottom - 12.0);
+    let to = from + egui::vec2(80.0, -60.0);
+    let press = egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE };
+    let mut started = false;
+    for event in [egui::Event::PointerMoved(from), press, egui::Event::PointerMoved(to)] {
+        h.event(event);
+        h.run_steps(1);
+        let commands = &h.output().viewport_output.get(&egui::ViewportId::ROOT).expect("the home window's output").commands;
+        started |= commands.iter().any(|command| matches!(command, egui::ViewportCommand::StartDrag));
+    }
+    assert!(started, "the status bar starts the window drag");
+}
+
+/// On macOS the status bar's controls take their clicks: Zoom In zooms the slide.
+#[test]
+fn the_macos_status_bar_zoom_in_button_zooms() {
+    let mut h = crate::test_harness::harness(Session::with_new(), Services::default());
+    h.state_mut().integrated_titlebar = true;
+    h.run_steps(4);
+    let before = h.state().canvas_scale();
+    let at = h.get_all_by_label("Zoom In").last().expect("the status bar's Zoom In").rect().center();
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(4);
+    eprintln!("zoom in at {at:?}: {before} -> {}", h.state().canvas_scale());
+    assert!(h.state().canvas_scale() > before, "Zoom In on the status bar zooms the slide");
+}
