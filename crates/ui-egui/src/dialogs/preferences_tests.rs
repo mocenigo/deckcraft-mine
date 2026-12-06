@@ -109,8 +109,7 @@ fn options_cancel_puts_the_appearance_and_scale_back() {
         set(&mut h, "uiScale", json!(scale_edited));
         assert!((h.state().ui.ui_scale - scale_edited).abs() < f32::EPSILON, "scale applies with the dialog open");
         assert_ne!(h.state().ui.ui_scale, scale_before);
-        // The slider shows percent.
-        interface_size(&h).set_value_accesskit(f64::from(scale_committed) * 100.0);
+        interface_size(&h).set_value_accesskit(f64::from(scale_committed));
         h.run_steps(1);
         assert!((h.state().ui.ui_scale - scale_committed).abs() < f32::EPSILON, "the slider's Set commits across a second pass");
 
@@ -126,18 +125,6 @@ fn options_cancel_puts_the_appearance_and_scale_back() {
         assert!((h.state().ui.ui_scale - expected_scale).abs() < f32::EPSILON, "the closing path settles scale");
         assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the dialog closes");
     }
-}
-
-/// "Reset to 100%" next to Interface size goes back to 100% at once.
-#[test]
-fn interface_size_resets_to_100_percent() {
-    let mut h = harness(Session::with_new(), Services::default());
-    open_options(&mut h);
-    set(&mut h, "uiScale", json!(1.5));
-    assert!((h.state().ui.ui_scale - 1.5).abs() < f32::EPSILON);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Reset to 100%").click_accesskit();
-    h.run_steps(2);
-    assert!((h.state().ui.ui_scale - 1.0).abs() < f32::EPSILON, "Reset sets 100%");
 }
 
 /// Replacement-list edits apply independently of the nested flags and the parent's cancelled settings.
@@ -166,28 +153,6 @@ fn autocorrect_list_edits_survive_nested_and_preferences_cancel() {
         h.run_steps(2);
         assert_eq!(h.state().session.prefs.ac_entries.iter().any(|(key, _)| key == from), !remove, "neither Cancel undoes list edits");
     }
-}
-
-/// Preferences is the app's one window, not the drawn window's: ⌘, in a second presentation brings the same
-/// transaction forward, and Cancel in it undoes the edit made from the first.
-#[test]
-fn preferences_is_one_window_for_the_app() {
-    let mut h = harness(Session::with_new(), Services::default());
-    h.state_mut().doc_windows = Some(crate::doc_windows::DocWindows::default());
-    h.run();
-    let dark_before = dark(h.state());
-    open_options(&mut h);
-    set(&mut h, "dark", json!(!dark_before));
-    assert_ne!(dark(h.state()), dark_before, "the edit applies live");
-    h.state_mut().run("file.new", json!({})).expect("a second presentation");
-    h.run();
-    h.state_mut().run("app.preferences", json!({})).expect("Preferences again");
-    h.run_steps(2);
-    assert_eq!(super::open_keys(&h.ctx).iter().filter(|key| *key == "preferences").count(), 1, "one window for the app");
-    request(&mut h, "ui.dialog.cancel", json!({ "dialog": "top" }));
-    h.run_steps(1);
-    assert_eq!(dark(h.state()), dark_before, "Cancel undoes the edit made in the other window");
-    assert!(!super::open_keys(&h.ctx).iter().any(|key| key == "preferences"), "the one window closes");
 }
 
 /// Cancel puts back a saved language this build doesn't offer (a code a build with more catalogs

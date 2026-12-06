@@ -93,6 +93,11 @@ pub(crate) struct DialogState {
     pub find: find::FindProgress,
     /// The document closing transaction.
     pub closing: Option<closing::Closing>,
+    /// Settings restored when Preferences closes with Cancel.
+    pub preferences_opening: Option<preferences::PrefDraft>,
+    /// The agent settings restored when Preferences closes with Cancel.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub agents_opening: Option<craft::automation::agents::AgentSettings>,
 }
 
 /// An opener's dialog key and seed parameters.
@@ -194,9 +199,6 @@ fn matching_dialog(host: &DialogHost, key: &str) -> Option<DialogId> {
 
 /// Opens a form or typed dialog after settling the instance it replaces.
 pub(crate) fn open_now(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, id: &str, params: &Value) -> Result<Option<DialogId>, String> {
-    if preferences::owns(id) {
-        return preferences::open(app, ctx, host, id);
-    }
     let mut spelled = false;
     settle(app, ctx, host, &mut spelled);
     if let Some(old) = matching_dialog(host, id) {
@@ -233,6 +235,8 @@ pub(crate) fn open_now(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost,
         "quit" => closing::open(app, ctx, host, craft::quit::CloseScope::Quit),
         "close" => closing::open(app, ctx, host, craft::quit::CloseScope::Close),
         "about" => about::open(app, ctx, host, params),
+        "preferences" => preferences::open(app, ctx, host, params),
+        "autocorrect" => preferences::open_autocorrect(app, ctx, host, params),
         _ => Err(format!("no dialog {id}")),
     }
 }
@@ -257,6 +261,8 @@ fn finish_held(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, only: O
 
 /// Takes finished results and runs the typed modules' pumps; `spelled` is set when the spelling pump consumed an action.
 fn settle(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, spelled: &mut bool) {
+    // Preferences drains its action channel before restoring a cancelled opening snapshot.
+    preferences::pump(app, ctx, host);
     while let Some((closed, key)) = host.take_keyed::<HostedParamDialog>() {
         if let DialogResult::Ok(result) = closed
             && let Some(spec) = form(&result.key)
@@ -287,16 +293,6 @@ fn settle(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, spelled: &mu
 
 /// Advances dialogs inside the drawn window's single host lock for this pass.
 pub(crate) fn pump(app: &mut SlideApp, ctx: &Context) {
-    let (prefs, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut app.dialogs.requests).into_iter().partition(|request| preferences::owns(&request.id));
-    app.dialogs.requests = rest;
-    preferences::host(ctx).with(|host| {
-        preferences::pump(app, ctx, host);
-        for request in prefs {
-            if let Err(error) = open_now(app, ctx, host, &request.id, &request.params) {
-                app.set_status(error);
-            }
-        }
-    });
     WindowDialogs::of(ctx, &app.window_key.clone()).with(|host| {
         let mut spelled = false;
         settle(app, ctx, host, &mut spelled);
@@ -332,27 +328,7 @@ pub(crate) fn control(app: &mut SlideApp, ctx: &Context, method: &str, params: &
     if !matches!(method, "ui.dialog.open" | "ui.dialog.close" | "ui.dialog.set" | "ui.dialog.confirm" | "ui.dialog.cancel") {
         return None;
     }
-    let window = WindowDialogs::of(ctx, &window_key(ctx));
-    // Preferences has the app's own host: an unnamed close or cancel reaches it when the window has nothing on top.
-    let prefs = preferences::named(method, params) || (top_request(method, params) && window.with(|host| host.stack().top().is_none()));
-    if prefs {
-        return preferences::host(ctx).with(|host| {
-            let reply = control_on(app, ctx, method, params, host);
-            preferences::pump(app, ctx, host);
-            reply
-        });
-    }
-    window.with(|host| control_on(app, ctx, method, params, host))
-}
-
-/// Whether a request names no dialog and so takes the top of the hosts.
-fn top_request(method: &str, params: &Value) -> bool {
-    method != "ui.dialog.open" && params.get("dialog").is_none_or(|dialog| dialog.as_str() == Some("top"))
-}
-
-/// Runs one `ui.dialog.*` call on `host`.
-fn control_on(app: &mut SlideApp, ctx: &Context, method: &str, params: &Value, host: &mut DialogHost) -> Option<Result<Value, String>> {
-    match method {
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| match method {
         "ui.dialog.open" => Some((|| {
             let params = Params(params).only(None, &["id", "params", "fields"])?;
             let params_view = Params(&params);
@@ -407,7 +383,7 @@ fn control_on(app: &mut SlideApp, ctx: &Context, method: &str, params: &Value, h
             automation::dialog_method(host, ctx, method, &json!({"dialog": id.value().to_string(), "fields": list})).unwrap_or(Ok(Value::Null))
         })()),
         _ => automation::dialog_method(host, ctx, method, params),
-    }
+    })
 }
 
 /// The automation fields dialog `id` shows now, `null` when it has none.
@@ -437,36 +413,21 @@ pub(crate) fn set_window_key(ctx: &Context, key: WindowKey) {
 
 /// Returns the host's automation inspection of every open dialog.
 pub(crate) fn inspect(ctx: &Context) -> Value {
-    let mut all = WindowDialogs::of(ctx, &window_key(ctx)).with(|host| automation::inspect(host));
-    let prefs = preferences::host(ctx).with(|host| automation::inspect(host));
-    if let (Some(all), Some(prefs)) = (all.as_array_mut(), prefs.as_array()) {
-        all.extend(prefs.iter().cloned());
-    }
-    all
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| automation::inspect(host))
 }
 
 /// Reports whether the window has a hosted modal.
 pub(crate) fn modal_open(ctx: &Context) -> bool {
-    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| host.shows_modal()) || preferences::host(ctx).with(|host| host.shows_modal())
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| host.shows_modal())
 }
 
-/// Returns the window's top hosted dialog id, or Preferences' when the window has none.
+/// Returns the window's top hosted dialog id.
 pub(crate) fn top_dialog(ctx: &Context) -> Option<DialogId> {
-    WindowDialogs::of(ctx, &window_key(ctx))
-        .with(|host| host.stack().top())
-        .or_else(|| preferences::host(ctx).with(|host| host.stack().top()))
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| host.stack().top())
 }
 
 /// Lists the keys exposed by the open dialogs, in stack order.
 #[cfg(test)]
 pub(crate) fn open_keys(ctx: &Context) -> Vec<String> {
-    let window = WindowDialogs::of(ctx, &window_key(ctx)).with(open_dialog_keys);
-    let mut keys = preferences::host(ctx).with(open_dialog_keys);
-    keys.extend(window);
-    keys
-}
-
-#[cfg(test)]
-fn open_dialog_keys(host: &mut DialogHost) -> Vec<String> {
-    host.open_dialogs().into_iter().filter_map(|dialog| dialog.key).collect()
+    WindowDialogs::of(ctx, &window_key(ctx)).with(|host| host.open_dialogs().into_iter().filter_map(|dialog| dialog.key).collect())
 }
