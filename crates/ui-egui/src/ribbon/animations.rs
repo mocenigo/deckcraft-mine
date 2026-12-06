@@ -239,8 +239,9 @@ fn paint_anim_tile(cx: &ContentPainterCx<'_>, r: Rect, class: AnimClass) {
         AnimClass::Exit => Icon::AnimExit,
         _ => Icon::AnimPath,
     };
-    // PLAN: plan error: the icon-only tile signature delegates its removed label to the gallery caption.
-    cx.icon(Rect::from_center_size(pos2(r.center().x, r.min.y + 18.0), vec2(28.0, 28.0)), &IconSpec::from(icon.id()));
+    // The caption is below the thumb, so the icon is centred in it and never taller than the thumb leaves room for.
+    let side = 28.0_f32.min(r.height() - 4.0).min(r.width() - 4.0).max(0.0);
+    cx.icon(Rect::from_center_size(r.center(), vec2(side, side)), &IconSpec::from(icon.id()));
 }
 
 /// The stored id is the one marked row. Every other id stays unmarked.
