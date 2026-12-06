@@ -313,12 +313,12 @@ pub fn menu_tree() -> Vec<(&'static str, Vec<Entry>)> {
         (
             "Tools",
             vec![
-                key("Spelling…", "review.spelling", "F7"),
+                key("Spelling…", r#"app.dialog {"id":"spelling"}"#, "F7"),
                 key("Thesaurus…", "review.thesaurusPane", "Shift+F7"),
                 it("Set Proofing Language…", r#"app.dialog {"id":"language"}"#),
                 it("AutoCorrect Options…", r#"app.dialog {"id":"autocorrect"}"#),
                 Sep,
-                it("Check Accessibility", "review.accessibility"),
+                it("Check Accessibility", r#"app.dialog {"id":"accessibility"}"#),
                 Sep,
                 it("Add-ins…", ""),
             ],
