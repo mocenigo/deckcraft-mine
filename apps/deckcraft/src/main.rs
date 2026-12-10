@@ -62,6 +62,8 @@ const ICON_128: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/128x128
 struct App {
     app: SlideApp,
     panels: FilePanels,
+    /// The macOS menu bar (#2171); `None` elsewhere and where AppKit refused it.
+    mac_menu: Option<deckcraft_ui_egui::mac_menu::MacMenu>,
     _control: Option<Listening>,
     #[cfg(target_os = "macos")]
     fonts: Option<std::rc::Rc<craft::appkit::font_panel::FontPanel>>,
@@ -89,6 +91,9 @@ impl eframe::App for App {
         #[cfg(not(target_arch = "wasm32"))]
         embed::before_ui(ui.ctx(), frame);
         self.app.ui(ui);
+        if let Some(menu) = &mut self.mac_menu {
+            menu.pass(&mut self.app, ui.ctx());
+        }
         self.panels.pump(Some(frame));
     }
     fn on_exit(&mut self) {
@@ -528,16 +533,13 @@ fn main() -> eframe::Result {
             if show {
                 app.start_show(0, false);
             }
-            // The native menu bar; its Quit (⌘Q) closes the window, so unsaved changes are asked about.
-            #[cfg(target_os = "macos")]
-            if !app.install_native_menu(&cc.egui_ctx) {
-                log::warn!("couldn't install the macOS menu bar");
-            }
             #[cfg(target_os = "macos")]
             let fonts = font_panel::install(&mut app, ctx);
             Ok(Box::new(App {
                 app,
                 panels,
+                // Installed here, in the creator closure, so winit's default menu doesn't stay up.
+                mac_menu: deckcraft_ui_egui::mac_menu::MacMenu::install(&cc.egui_ctx),
                 _control: listening,
                 #[cfg(target_os = "macos")]
                 fonts,
@@ -591,6 +593,7 @@ mod tests {
         let mut app = App {
             app: SlideApp::new(&ctx, platform).unwrap(),
             panels,
+            mac_menu: None,
             _control: None,
             #[cfg(target_os = "macos")]
             fonts: None,

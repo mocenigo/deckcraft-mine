@@ -35,6 +35,8 @@ pub mod eyedropper;
 pub mod flavor;
 pub mod i18n;
 pub mod icons;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mac_menu;
 pub mod media;
 pub mod menu_bar;
 pub mod menus;
