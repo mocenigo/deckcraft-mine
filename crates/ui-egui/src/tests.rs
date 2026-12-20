@@ -2122,3 +2122,20 @@ fn a_standing_notice_survives_opening_a_file_and_yields_to_a_fresh_status() {
     app.note_recent("/tmp/talk.pptx");
     assert_eq!(app.shown_status().as_deref(), Some("move me to Applications"));
 }
+
+#[test]
+fn title_bar_appearance_button_names_current_state_and_switches() {
+    use egui::accesskit::Role;
+
+    let mut h = harness();
+    h.state_mut().integrated_titlebar = true;
+    h.run_steps(2);
+    assert_eq!(h.state().ui.brightness, crate::state::Brightness::Light);
+    h.get_by_role_and_label(Role::Button, "Light appearance, switch to dark").click();
+    h.run_steps(2);
+    assert_eq!(h.state().ui.brightness, crate::state::Brightness::Dark);
+    assert!(h.query_by_role_and_label(Role::Button, "Light appearance, switch to dark").is_none());
+    h.get_by_role_and_label(Role::Button, "Dark appearance, switch to light").click();
+    h.run_steps(2);
+    assert_eq!(h.state().ui.brightness, crate::state::Brightness::Light);
+}

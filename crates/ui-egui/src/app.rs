@@ -180,6 +180,7 @@ impl SlideApp {
             selection_ime: Default::default(),
             last_fill: json!("accent1"),
             last_outline: json!("tx1"),
+            last_font_color: None,
             table_pen: json!({"width": 1.0}),
             session,
             services: Services::default(),
@@ -189,6 +190,7 @@ impl SlideApp {
             placement,
             squiggles,
             thesaurus_query: String::new(),
+            presenter_disabled: false,
             hide_about_community_link: false,
             show: None,
             anim_preview: None,
@@ -205,6 +207,7 @@ impl SlideApp {
             bar_panes: [None, None],
             backstage: None,
             pending_urls: Vec::new(),
+            media_seen: HashMap::new(),
             #[cfg(not(target_arch = "wasm32"))]
             print_previews: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
