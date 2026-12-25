@@ -87,7 +87,7 @@ fn status_bar_contents(app: &mut SlideApp, ui: &mut Ui, frame: Option<craft::win
             );
             open_language |= link.clicked();
             if let Some(message) = &message {
-                StatusMessage::new(message.clone()).tone(Tone::Accent).show(ui);
+                StatusMessage::new(tl!(message).to_owned()).tone(Tone::Accent).show(ui);
                 if expiring {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                 }
